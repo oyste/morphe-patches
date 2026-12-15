@@ -1,0 +1,88 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '37 6 * * *'
+
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check Slack Android release notes
+        id: slack
+        if: github.event_name != 'push'
+        run: |
+          set -eo pipefail
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://slack.com/release-notes/android | python3 .github/scripts/slack_release.py
+          if ! git diff --quiet -- slack-release.txt; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decide whether to build
+        id: build
+        if: github.event_name != 'schedule' || steps.slack.outputs.changed == 'true'
+        run: echo "required=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        if: steps.build.outputs.required
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v7
+        if: steps.build.outputs.required
+        with:
+          node-version: 'lts/*'
+          cache: npm
+
+      - name: Apply the patch to a test APK and verify the result
+        if: steps.build.outputs.required
+        run: |
+          ./gradlew :patches:buildAndroid
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          bash tests/smoke.sh "patches/build/libs/patches-$(awk '/^version =/ {print $3}' gradle.properties).mpp"
+
+      - name: Install release tools
+        if: steps.build.outputs.required
+        run: npm ci
+
+      - name: Record new Slack release after the patch check passes
+        if: steps.slack.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add slack-release.txt
+          git commit -m "bump: Refresh bundle for Slack $(cat slack-release.txt) release notes (test APK only)"
+          git push origin HEAD:main
+
+      - name: Sign and publish
+        if: steps.build.outputs.required
+        uses: cycjimmy/semantic-release-action@v8
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
+
+      - name: Attest bundle
+        if: steps.release.outputs.new_release_published == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: patches/build/libs/patches-${{ steps.release.outputs.new_release_version }}.mpp
