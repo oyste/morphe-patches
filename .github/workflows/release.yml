@@ -56,8 +56,11 @@ jobs:
       - name: Apply the patch to a test APK and verify the result
         if: steps.build.outputs.required
         run: |
-          ./gradlew :patches:buildAndroid
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/d8" ]]; then
+            sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          fi
+          ./gradlew :patches:buildAndroid
           bundle="patches/build/libs/patches-$(awk '/^version =/ {print $3}' gradle.properties).mpp"
           bash tests/smoke.sh "$bundle"
           # The test build has the previous version. Only publish the signed rebuild.

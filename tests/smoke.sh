@@ -41,9 +41,28 @@ cat > AndroidManifest.xml <<XML
     </application>
 </manifest>
 XML
-echo 'package com.Slack; public class Host extends android.app.Activity {}' > Host.java
-javac --release 17 -cp "$platform" -d . Host.java
-"$tools/d8" --lib "$platform" --min-api 30 com/Slack/Host.class
+# Exercise a moved provider and an unrelated flag with identical instructions.
+cat > EmojiPickerFeature.java <<'JAVA'
+package slack.services.reaction.picker.impl.featureflags;
+public class EmojiPickerFeature {
+    public static EmojiPickerFeature ANDROID_UPLOAD_CUSTOM_EMOJI;
+    public static EmojiPickerFeature OTHER;
+}
+JAVA
+cat > Host.java <<'JAVA'
+package com.Slack;
+import slack.services.reaction.picker.impl.featureflags.EmojiPickerFeature;
+public class Host extends android.app.Activity {
+    public boolean isEnabled(EmojiPickerFeature flag) { return false; }
+    public boolean upload() { return isEnabled(EmojiPickerFeature.ANDROID_UPLOAD_CUSTOM_EMOJI); }
+    public boolean unrelated() { return isEnabled(EmojiPickerFeature.OTHER); }
+}
+JAVA
+compile_dex() {
+    javac --release 17 -cp "$platform" -d . Host.java EmojiPickerFeature.java
+    "$tools/d8" --lib "$platform" --min-api 30 com/Slack/Host.class slack/services/reaction/picker/impl/featureflags/EmojiPickerFeature.class
+}
+compile_dex
 mkdir -p res/values
 echo '<resources><string name="app_name">Patch test</string><string name="provider_id">com.Slack.other</string></resources>' > res/values/strings.xml
 "$tools/aapt2" compile --dir res -o res.zip
@@ -54,7 +73,6 @@ java -jar morphe.jar patch --validate -p "$bundle" host.apk -o result.apk
 "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print result.apk > result.xml
 python3 - <<'PY'
 from xml.etree import ElementTree
-from zipfile import ZipFile
 
 android = "{http://schemas.android.com/apk/res/android}"
 root = ElementTree.parse("result.xml").getroot()
@@ -75,17 +93,13 @@ provider = app.find("provider")
 assert provider.get(android + "name") == "com.Slack.FileProvider"
 assert provider.get(android + "permission") == "com.Slack.patched.INTERNAL"
 assert provider.get(android + "authorities") == "com.Slack.patched.files;com.Slack.patched.other.files"
-with ZipFile("result.apk") as apk:
-    code = [apk.read(name) for name in apk.namelist() if name.endswith(".dex")]
-for tag, name in (("provider", "EmojiProvider"), ("activity", "EmojiActivity")):
-    cls = "io.github.oyste.emoji." + name
-    entry, = [item for item in app.findall(tag) if item.get(android + "name") == cls]
-    assert entry.get(android + "exported") == "false"
-    if tag == "provider":
-        assert entry.get(android + "authorities") == "com.Slack.patched.oyste.emoji"
-    assert any(("L" + cls.replace(".", "/") + ";").encode() in dex for dex in code)
-print("Patched host contains both private components and the extension DEX.")
+assert "io.github.oyste.emoji" not in open("result.xml").read()
 PY
+
+analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+"$analyzer" dex code --class com.Slack.Host result.apk > host.smali
+sed -n '/^\.method .* upload(/,/^\.end method/p' host.smali | grep -Eq 'const/16 [pv][0-9]+, 0x1'
+sed -n '/^\.method .* unrelated(/,/^\.end method/p' host.smali | grep -q 'move-result '
 
 "$tools/aapt2" dump resources result.apk > resources.txt
 grep -Fq 'com.Slack.patched.other' resources.txt
@@ -93,3 +107,14 @@ grep -Fq 'com.Slack.patched.other' resources.txt
 # Opting out must still produce an ordinary in-place patch.
 java -jar morphe.jar patch --validate -p "$bundle" -d "Install alongside Slack" host.apk -o standard.apk
 test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id standard.apk)" = com.Slack
+
+# A build missing the native switch must fail with a useful message.
+sed -i 's/ANDROID_UPLOAD_CUSTOM_EMOJI/OTHER/g' Host.java
+compile_dex
+jar uf host.apk classes.dex
+if java -jar morphe.jar patch -p "$bundle" host.apk -o missing.apk > missing.log 2>&1; then
+    echo "Unexpected success without the native emoji switch"
+    exit 1
+fi
+grep -Fq 'Cannot identify Slack' missing.log
+echo "Native picker, unrelated flag, package names and missing-switch checks passed."
