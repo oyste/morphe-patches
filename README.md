@@ -38,7 +38,7 @@ Slack still checks workspace permissions and allowed media types. Names can use 
 [GitHub Actions](https://github.com/oyste/morphe-patches/actions/workflows/release.yml) runs every day at 06:37 UTC, on pushes to main and on manual runs.
 
 1. Compare [Slack’s Android release notes](https://slack.com/release-notes/android) with the [tracked version](slack-release.txt). Keep the newer version if a cached page is stale.
-2. Build the patches and run the generated APK tests for both installation modes, an unrelated setting and a missing emoji switch.
+2. Test the published Morphe bundle after checking its SHA-256 digest against GitHub’s release metadata. If the patch sources or build configuration have changed, build from source instead. Run the generated APK tests for both installation modes, an unrelated setting and a missing emoji switch.
 3. Download the latest arm64 split package from APKPure. Verify every APK against a pinned [Slack signing certificate](https://slack.com/.well-known/assetlinks.json). Require the original package, matching build codes and the target release. Apply both patches with Morphe, then check the output signature, package, label, native libraries and emoji switch in the rebuilt code.
 4. After a pass, a separate runner records a new Slack release and publishes a signed patch bundle when due. APKs stay in temporary storage on the read-only test runner. The workflow never signs into Slack or uploads an emoji.
 
