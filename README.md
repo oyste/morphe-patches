@@ -28,14 +28,21 @@ Slack still checks workspace permissions and allowed media types. Names can use 
 
 ## Compatibility
 
-- Tested patching, installing beside the original and launching Slack 26.12.10.0 (90016457, arm64) on Android 14. A signed-in upload has not been verified.
+- Tested patching, installing beside the original and launching Slack 26.12.10.0 (90016457, arm64) on Android 14. The daily compatibility check does not exercise the signed-in upload flow.
 - This independent patch enables a picker feature shipped in that build. It leaves authentication, the shared feature service, file policies and the upload API unchanged. The patch stops if it cannot identify exactly one matching provider.
 - Workspaces may prohibit modified clients. Login links may open in the original app. Notifications or file sharing can behave differently in the second copy.
 - If you previously installed a patched build under the original package name, keep **Install alongside Slack** disabled to update that installation with its existing signing key.
 
 ## Updates
 
-[GitHub Actions](.github/workflows/release.yml) checks [Slack’s Android release notes](https://slack.com/release-notes/android) daily at 06:37 UTC. For each new [tracked release](slack-release.txt), the workflow applies the bundle to a generated test APK. It checks the emoji switch, an unrelated setting, a missing switch and both installation modes before publishing a signed bundle. This does not verify the latest Slack APK. Changes in Slack may require a code update.
+[GitHub Actions](https://github.com/oyste/morphe-patches/actions/workflows/release.yml) runs every day at 06:37 UTC, on pushes to main and on manual runs.
+
+1. Compare [Slack’s Android release notes](https://slack.com/release-notes/android) with the [tracked version](slack-release.txt). Keep the newer version if a cached page is stale.
+2. Build the patches and run the generated APK tests for both installation modes, an unrelated setting and a missing emoji switch.
+3. Download the latest arm64 split package from APKPure. Verify every APK against a pinned [Slack signing certificate](https://slack.com/.well-known/assetlinks.json). Require the original package, matching build codes and the target release. Apply both patches with Morphe, then check the output signature, package, label, native libraries and emoji switch in the rebuilt code.
+4. After a pass, a separate runner records a new Slack release and publishes a signed patch bundle when due. APKs stay in temporary storage on the read-only test runner. The workflow never signs into Slack or uploads an emoji.
+
+A failed check blocks publication and [opens an issue](https://github.com/oyste/morphe-patches/issues) with a link to the run. A missing or mismatched download gets a separate alert from a patch failure. The workflow retries daily, reuses open alerts and closes them after a successful check. A change to Slack’s code may still require a manual patch fix.
 
 Morphe Manager can refresh this source automatically. To upgrade the installed app, patch the new original Slack package again with the same source and signing key.
 
@@ -45,7 +52,10 @@ Use JDK 21, Android SDK command-line tools, platform 37.0, Build Tools 36.0.0 an
 
 ```sh
 ./gradlew :patches:buildAndroid
-bash tests/smoke.sh "patches/build/libs/patches-$(awk '/^version =/ {print $3}' gradle.properties).mpp"
+bundle="patches/build/libs/patches-$(awk '/^version =/ {print $3}' gradle.properties).mpp"
+bash tests/smoke.sh "$bundle"
+python3 tests/slack.py "$bundle"  # Optional second argument is a local arm64 XAPK or APKM
+node --test tests/report.test.cjs
 ```
 
 The Kotlin patches live in [patches](patches/src/main/kotlin/io/github/oyste). A `feat:` or `fix:` commit on main triggers a release. The release job uses the repository’s `MORPHE_SIGNING_KEY` secret.
