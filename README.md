@@ -49,11 +49,11 @@ bash tests/smoke.sh "patches/build/libs/patches-$(awk '/^version =/ {print $3}' 
 The Kotlin patch lives in [patches](patches/src/main/kotlin/io/github/oyste). The Android code lives in [extensions](extensions/extension/src/main/java/io/github/oyste/emoji). A `feat:` or `fix:` commit on main triggers a release. The release job uses the repository’s `MORPHE_SIGNING_KEY` secret.
 
 <!-- PATCHES_START -->
-> **[v1.0.0](https://github.com/oyste/morphe-patches/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**1 patch** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.1.0](https://github.com/oyste/morphe-patches/releases/tag/v1.1.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**2 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**Slack**](PATCHES.md#slack-comslack) | 1 | — | [`com.Slack`](https://play.google.com/store/apps/details?id=com.Slack) |
+| 1 | [**Slack**](PATCHES.md#slack-comslack) | 2 | — | [`com.Slack`](https://play.google.com/store/apps/details?id=com.Slack) |
 <!-- PATCHES_END -->
 
 Based on the [Morphe patch template](https://github.com/MorpheApp/morphe-patches-template). Distributed under [GPLv3](LICENSE) with the upstream [notice](NOTICE).
