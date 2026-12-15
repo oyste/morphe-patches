@@ -1,0 +1,8 @@
+{
+  "created_at": "2026-12-15T01:05:00",
+  "description": "## 1.0.0 (2026-12-15)\n\n### ✨ New Features\n\n* Create custom emoji inside Slack for Android ([8ad49c4](https://github.com/oyste/morphe-patches/commit/8ad49c4b7b57d218329dd46dd28bbe2d1c32bb7c))",
+  "download_url": "https://github.com/oyste/morphe-patches/releases/download/v1.0.0/patches-1.0.0.mpp",
+  "signature_download_url": "",
+  "version": "1.0.0",
+  "public_key": "4Ff24C/rnI62Wp/qIYhycZRWTdo6OEw5N9PGU/QnJT0="
+}
