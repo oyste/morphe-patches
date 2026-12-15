@@ -58,7 +58,10 @@ jobs:
         run: |
           ./gradlew :patches:buildAndroid
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          bash tests/smoke.sh "patches/build/libs/patches-$(awk '/^version =/ {print $3}' gradle.properties).mpp"
+          bundle="patches/build/libs/patches-$(awk '/^version =/ {print $3}' gradle.properties).mpp"
+          bash tests/smoke.sh "$bundle"
+          # The test build has the previous version. Only publish the signed rebuild.
+          rm -- "$bundle"
 
       - name: Install release tools
         if: steps.build.outputs.required
